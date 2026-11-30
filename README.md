@@ -22,15 +22,15 @@ Seen working on the phone, November 2026 (one line per area, the same words as `
 | Touch | **Works** | Synaptics S3910 on bit-banged GPIO SPI, TouchCom: multitouch, edge gestures, 125 Hz (`synaptics=1`) |
 | Buttons | **Works** | Power from the PON, volume from PM8550VS GPIO6 through the SPMI write side (`buttons_pin=0x18d buttons_swap=1`) |
 | Audio | **Works** | The audio DSP adopted, the AudioReach graph, both AW88230 amplifiers, true stereo; iOS's software volume (`adsp=1 sound=4`) |
-| Wi-Fi | **Works** | The WCN7850 brought up in the loader over MHI, the lease adopted by the kernel, a network joined over DHCP (`wifi=1`). Either revision of the chip an OnePlus 13 carries, peach or peach_v2: the loader tells them apart by the chip's own second aperture before anything is downloaded, and downloads that revision's firmware out of the one image the host stages. Seen on a phone of each revision (2026-11-28: the network joined on both, traffic on the first) |
-| Bluetooth | **Works** | Over PCIe: scan, pairing, A2DP (`bt=4 pcie_bt_en=1`) |
+| Wi-Fi | **Works** | The WCN7850 brought up in the loader over MHI, the lease adopted by the kernel, a network joined over DHCP (`wifi=1`). Either revision of the chip an OnePlus 13 carries, peach or peach_v2: the loader tells them apart by the chip's own second aperture before anything is downloaded, and downloads that revision's firmware out of the one image the host stages. Seen on a phone of each revision (2026-11-28: the network joined on both, traffic on the first); and, on peach_v2 (2026-11-30): an address over DHCP 8.9 s after the join, IPv6 addresses as well, `example.com` resolved in 0.09 s, a TCP connection in 0.01 s, pages fetched over HTTPS (`net_test`: RC_JOBS=`rc.jobs.net`). A build made with no `fw-wifi/network` beside it -- the CI's -- brings the radio up and joins nothing at boot; a network is joined by hand there too: Settings > Wi-Fi, the network chosen, its passphrase entered (2026-12-01, on the CI's package: joined, an address over DHCP, connections over it) |
+| Bluetooth | Partial | On the phone of peach_v2, over the chip's UART (SE14, H4): the kernel downloads the rampatch and the NVM of its ROM revision (`fw-bt/`), and `bluetool` stands in for Apple's BlueTool -- the switch in Settings, the phone discoverable (as "(null)": it is given no name), nearby devices found by a scan; a pairing this phone starts fails, one the other device starts succeeds but says Not Connected until it is tapped, and a file sent from the other device fails (2026-11-30). As before on the chip's first revision: over PCIe, scan, pairing, A2DP (`bt=4 pcie_bt_en=1`) |
 | Battery | **Works** | Level, health and charging state through the audio DSP's GLINK (`batt_dsp=4`) |
 | GPU | **Works** | Adreno 830: hardware GL through Mesa, SpringBoard and the frosted wallpaper (`adreno8=23 gl=1`). The table of IOSurface textures in the GL library no longer runs out (the black rectangles after some use); the kernel driver and Mesa carry the fixes of the REDMI K90 port and of ios-dodge that this port had not taken; a vibrant colour matrix is laid over what is behind it (the App Library's category boxes were a flat dark grey) |
 | Alert slider | **Works** | The three positions through the PMIC's accelerometer pole (`slider=1`) |
 | Torch | **Works** | The flashlight from the camera driver's rails (`torch=3`) |
 | CPU | Partial | Four cores by default (the proven boot); all eight have been booted (`cpus=8`) |
 | Sensors | Partial | The alert slider; no others yet |
-| Storage | **Partial** | The phone's storage through the loader's block service (`ufs=2`): every partition a read-only block device, and the data volume kept in Android's `/data/hakios` as iOS's writable `/private/var` (`hakios_data=1`; [docs/data-persistence.md](docs/data-persistence.md)): a file pinned and reserved, its image written to its blocks of the raw partition in plaintext, served only where a map with a guard for every extent says it is. Files' **On My iPhone** is on that volume and kept from boot to boot (HFS Plus answers the sync-root fsctls FileProvider asks of a volume, as the memory filesystem does); without the volume it lives there and is lost at power-off (the local storage provider's executable in the image, fileproviderd given the volume). No UFS driver of the kernel's own here yet |
+| Storage | **Partial** | The phone's storage through the loader's block service (`ufs=2`): every partition a read-only block device, and the data volume kept in Android's `/data/hakios` as iOS's writable `/private/var` (`hakios_data=1`; [docs/data-persistence.md](docs/data-persistence.md)): a file pinned and reserved, its image written to its blocks of the raw partition in plaintext, served only where a map with a guard for every extent says it is. Files' **On My iPhone** is on that volume and kept from boot to boot (HFS Plus answers the sync-root fsctls FileProvider asks of a volume, as the memory filesystem does); without the volume it lives there and is lost at power-off (the local storage provider's executable in the image, fileproviderd given the volume). Files' *Downloads* on it is not working (opened, it shows the level above it again), and a file Safari downloads stays in Safari's container (2026-11-30: what was found of it is in the document's last section). No UFS driver of the kernel's own here yet |
 | Camera | Partial | The video half works: the Iris VPU decodes H.264/HEVC (PAS 9, HFI Gen2, the VideoToolbox plugin); the still camera itself (the ISP pipeline, the sensors) is not brought up |
 | Cellular | Missing | The modem is not started; `soc.args` carries the IPA addresses for when it is |
 | Haptic | **Works** | The PMIH010x hv-haptics block over SPMI: iOS Actuator waveforms played directly (`haptic=4`), this phone's motor (7692 us, 2400 mV) |
@@ -53,7 +53,7 @@ Seen working on the phone, November 2026 (one line per area, the same words as `
 | The data volume — iOS keeping `/private/var` in Android's `/data` from boot to boot: the loader's mapped volume and the kernel's driver (in the patches), the phone-side tool, the host tools, and five scripts: create, boot with and delete it, and put the system image on the phone | `tools/hakios-pin/`, `tools/hakios-data.py`; `data-create.sh`, `data-boot.sh`, `data-delete.sh`, `system-create.sh`, `system-delete.sh`; [docs/data-persistence.md](docs/data-persistence.md) |
 
 The boot is one complete set: every run boots the resident system image with `root.apfs` as its
-RAM disk. The CI's package runs with one command (`launcher/run.sh`), the WCN7850's loader
+RAM disk. The CI's package runs with one command (`run.sh` at the root of the zip), the WCN7850's loader
 bring-up included.
 
 ## The data volume (keeping what iOS makes)
@@ -99,9 +99,20 @@ your phone.
 
 ## Running
 
-From the common repository's top: `./xl enter`, `./xl ramdisk`, `./xl run`; or the one-command
-`run-linux.sh` / `run-windows.bat` here; or the CI zip's `launcher/run.sh` with only
-`platform-tools` beside it. `fastboot boot` only — nothing is flashed.
+`fastboot boot` only -- nothing is flashed. From the common repository's top: `./xl enter`, `./xl ramdisk`,
+`./xl run`; here: `run-linux.sh` / `run-windows.bat`; from the CI's zip: `./run.sh` (Linux) or `run.bat`
+(Windows), with `platform-tools` beside it or in `PATH`, the phone unlocked and in Android with USB
+debugging or in fastboot. iOS is up in about two minutes and runs for `SECS` seconds (900 by default);
+the session's end freezes the screen -- that is the session ending, not a hang.
+
+Wi-Fi: the radio is brought up by the loader at every boot. A build made beside `fw-wifi/network` (this
+clone's, not shipped) joins that network as the kernel starts; the CI's zip is made without the file, and
+joins nothing until a network is joined in Settings > Wi-Fi -- the network chosen, its passphrase entered
+(tried on the CI's package, 2026-12-01: joined, an address over DHCP, connections over it). Bluetooth works
+in part (the table above).
+
+With the data volume, iOS keeps what it makes from boot to boot: `./data-boot.sh` instead of `./run.sh`,
+the phone in Android with root (*The data volume*, above).
 
 ## Acknowledgements
 

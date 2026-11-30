@@ -99,11 +99,23 @@ The phone: unlocked bootloader, in Android with USB debugging or in fastboot.
        python3 hackios.py ramdisk system.apfs   (once per power-on, ~1 min)
        python3 hackios.py run                  (SECS=900 CMDLINE="-v")
 
-iOS boots in about two minutes; the touch screen, the speakers, Wi-Fi, Bluetooth and
-the flashlight work. The session ends after SECS seconds (the screen then freezes --
-that is the session ending, not a hang; python3 hackios.py stop ends it early,
-fastboot reboot leaves). The kernel and iOS are never installed to the phone.
-
+iOS boots in about two minutes; the touch screen, the speakers, Wi-Fi and the flashlight work, and
+Bluetooth in part: nearby devices are found by a scan, and a pairing the other device starts succeeds
+(one this phone starts does not; a file sent from the other device fails). The session ends after SECS
+seconds (900 by default; the screen then freezes -- that is the session ending, not a hang;
+python3 hackios.py stop ends it early, fastboot reboot leaves). The kernel and iOS are never installed
+to the phone.
+EOF
+# The network, for every package in the same words: a build made beside fw-wifi/network carries it in root.apfs
+# and joins it at every boot (the CI's is made without the file, and joins nothing until a network is joined in
+# Settings). userland/build.sh says at a local build which of the two it is making.
+cat >> "$DIR/README.txt" <<'EOF'
+Wi-Fi: a build made beside a fw-wifi/network file carries that network in root.apfs (its name and
+passphrase) and joins it at every boot -- such a zip is not one to pass on. The CI's carries none:
+iOS starts with the radio up and nothing joined. To get on a network, open Settings > Wi-Fi, choose
+yours and enter its passphrase (tried on this phone: it joins, and has an address and connections).
+EOF
+cat >> "$DIR/README.txt" <<'EOF'
 KEEPING WHAT iOS MAKES (music, photos, everything of its own) FROM BOOT TO BOOT: the data volume.
 By default iOS starts with an empty /private/var every time. The data volume is a disk of iOS's own
 that lives in Android's /data -- a pinned file whose blocks the loader gives iOS as a block
