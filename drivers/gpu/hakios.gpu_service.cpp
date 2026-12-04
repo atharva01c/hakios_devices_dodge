@@ -96,6 +96,7 @@ enum {
 	kMsmSubmitQueueNew      = 0x4a,
 	kMsmSubmitQueueClose    = 0x4b,
 	kMsmSubmitQueueQuery    = 0x4c,
+	kHakiosUserMemory      = 0x7c,
 	kHakiosGPUWorked       = 0x7d,         /* ours: how long the 3D core itself has worked, and on how many */
 	kRedwoodSurface         = 0x7e,         /* ours: an IOSurface's memory as a buffer */
 	kRedwoodShow            = 0x7f,         /* ours: pixels of the caller's onto the panel, to see a test's result */
@@ -155,6 +156,10 @@ struct msm_submitqueue_query {
 };
 struct drm_gem_close {
 	uint32_t handle, pad;
+};
+struct hakios_user_memory {
+	uint64_t address, size;
+	uint32_t handle, flags;
 };
 struct redwood_surface {
 	uint32_t surface;                       /* the IOSurface's ID */
@@ -441,7 +446,8 @@ HakiosGPUStop(void)
 struct gpu_buffer {
 	IOMemoryDescriptor *            memory;         /* NULL: this handle is free */
 	uint8_t *                       kernel;         /* where it is in the kernel */
-	MiniIOSurface *                 surface;        /* whose memory it is, when not its own */
+	MiniIOSurface *                 surface;
+	bool                            client;        /* whose memory it is, when not its own */
 	uint64_t                        address;        /* the GPU's for it */
 	uint64_t                        size;
 	uint32_t                        flags;
@@ -515,6 +521,7 @@ class HakiosGPUUserClient : public IOUserClient
 	void reap(void);
 	IOReturn gemNew(struct msm_gem_new * request);
 	IOReturn surfaceBuffer(struct redwood_surface * request);
+	IOReturn userBuffer(struct hakios_user_memory * request);
 	IOReturn gemInfo(struct msm_gem_info * request);
 	IOReturn submit(struct msm_gem_submit * request);
 	IOReturn show(const struct redwood_show * request);
@@ -664,6 +671,7 @@ HakiosGPUUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments
 		struct msm_submitqueue_query query;
 		struct drm_gem_close close;
 		struct redwood_surface surface;
+		struct hakios_user_memory user;
 		struct redwood_show show;
 		struct redwood_worked worked;
 	} r;
@@ -781,6 +789,9 @@ HakiosGPUUserClient::externalMethod(uint32_t selector, IOExternalMethodArguments
 		IOLockLock(gGPULock);
 		redwood_gpu_worked(&r.worked.microseconds, &r.worked.submissions, r.worked.by);
 		IOLockUnlock(gGPULock);
+		break;
+	case kHakiosUserMemory:
+		ret = userBuffer(&r.user);
 		break;
 	case kRedwoodSurface:
 		ret = surfaceBuffer(&r.surface);

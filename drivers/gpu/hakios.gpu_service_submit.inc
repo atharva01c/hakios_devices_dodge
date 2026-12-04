@@ -100,6 +100,17 @@ HakiosGPUUserClient::submit(struct msm_gem_submit * request)
 			}
 			b->seed = seed;
 			b->pushed = began;
+		} else if (b->client) {
+			for (uint64_t offset = 0; offset < b->size;) {
+				IOByteCount length = 0;
+				addr64_t phys = b->memory->getPhysicalSegment(offset, &length, kIOMemoryMapperNone);
+				if (phys == 0 || length == 0) break;
+				length = MIN(length, b->size - offset);
+				flush_dcache64(phys, (unsigned) length, TRUE);
+				offset += length;
+			}
+			gGPUStat.flushed += b->size;
+			continue;
 		} else if (!b->seen || !gGPUCached) {
 			continue;
 		}
